@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Elige el videoportero",
+        "description": "Ya debe funcionar en la integración BTicino C300X/C100X.",
+        "data": {
+          "bticino_entry": "Videoportero"
+        }
+      },
+      "settings": {
+        "title": "Timbre en la app Casa",
+        "data": {
+          "name": "Nombre",
+          "doors": "Puertas",
+          "answer": "Cuándo se contesta la llamada",
+          "talk_gain": "Volumen del micrófono"
+        },
+        "data_description": {
+          "doors": "En la app Casa solo aparecen como cerradura las puertas que elijas.",
+          "answer": "Al abrir la imagen se puede contestar enseguida, o solo cuando hablas.",
+          "talk_gain": "Súbelo si las visitas te oyen bajo."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Este videoportero ya está configurado.",
+      "no_station": "No se ha encontrado ningún videoportero. Configura antes la integración BTicino C300X/C100X.",
+      "no_port": "No se ha encontrado ningún puerto de red libre."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones",
+        "data": {
+          "doors": "Puertas",
+          "answer": "Cuándo se contesta la llamada",
+          "talk_gain": "Volumen del micrófono"
+        },
+        "data_description": {
+          "doors": "En la app Casa solo aparecen como cerradura las puertas que elijas.",
+          "answer": "Al abrir la imagen se puede contestar enseguida, o solo cuando hablas.",
+          "talk_gain": "Súbelo si las visitas te oyen bajo."
+        }
+      }
+    }
+  },
+  "selector": {
+    "answer": {
+      "options": {
+        "on_talk": "Cuando hablo",
+        "on_open": "Cuando abro la imagen"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "La integración BTicino aún no está lista."
+    },
+    "no_camera": {
+      "message": "No se ha encontrado la cámara del videoportero."
+    },
+    "port_in_use": {
+      "message": "El puerto {port} está ocupado."
+    },
+    "pairing_code": {
+      "message": "En la app Casa del iPhone elige Añadir accesorio, Más opciones, y escribe este código: {code}"
+    }
+  }
+}

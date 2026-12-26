@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tria el videoporter",
+        "description": "Ja ha de funcionar a la integració BTicino C300X/C100X.",
+        "data": {
+          "bticino_entry": "Videoporter"
+        }
+      },
+      "settings": {
+        "title": "Timbre a l'app Casa",
+        "data": {
+          "name": "Nom",
+          "doors": "Portes",
+          "answer": "Quan es contesta la trucada",
+          "talk_gain": "Volum del micròfon"
+        },
+        "data_description": {
+          "doors": "A l'app Casa només hi surten com a pany les portes que triïs.",
+          "answer": "En obrir la imatge es pot contestar de seguida, o només quan parles.",
+          "talk_gain": "Apuja'l si les visites et senten fluix."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Aquest videoporter ja està configurat.",
+      "no_station": "No s'ha trobat cap videoporter. Configura abans la integració BTicino C300X/C100X.",
+      "no_port": "No s'ha trobat cap port de xarxa lliure."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcions",
+        "data": {
+          "doors": "Portes",
+          "answer": "Quan es contesta la trucada",
+          "talk_gain": "Volum del micròfon"
+        },
+        "data_description": {
+          "doors": "A l'app Casa només hi surten com a pany les portes que triïs.",
+          "answer": "En obrir la imatge es pot contestar de seguida, o només quan parles.",
+          "talk_gain": "Apuja'l si les visites et senten fluix."
+        }
+      }
+    }
+  },
+  "selector": {
+    "answer": {
+      "options": {
+        "on_talk": "Quan parlo",
+        "on_open": "Quan obro la imatge"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "La integració BTicino encara no està a punt."
+    },
+    "no_camera": {
+      "message": "No s'ha trobat la càmera del videoporter."
+    },
+    "port_in_use": {
+      "message": "El port {port} està ocupat."
+    },
+    "pairing_code": {
+      "message": "A l'app Casa de l'iPhone tria Afegir accessori, Més opcions, i escriu aquest codi: {code}"
+    }
+  }
+}

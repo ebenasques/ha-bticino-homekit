@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Choose the door station",
+        "description": "It must already work in the BTicino C300X/C100X integration.",
+        "data": {
+          "bticino_entry": "Door station"
+        }
+      },
+      "settings": {
+        "title": "Doorbell in the Home app",
+        "data": {
+          "name": "Name",
+          "doors": "Doors",
+          "answer": "When to answer a call",
+          "talk_gain": "Microphone volume"
+        },
+        "data_description": {
+          "doors": "Only the doors you choose appear as locks in the Home app.",
+          "answer": "Opening the picture can answer the call at once, or only when you speak.",
+          "talk_gain": "Raise it if visitors hear you too softly."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This door station is already set up.",
+      "no_station": "No door station found. Set up the BTicino C300X/C100X integration first.",
+      "no_port": "No free network port found."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "doors": "Doors",
+          "answer": "When to answer a call",
+          "talk_gain": "Microphone volume"
+        },
+        "data_description": {
+          "doors": "Only the doors you choose appear as locks in the Home app.",
+          "answer": "Opening the picture can answer the call at once, or only when you speak.",
+          "talk_gain": "Raise it if visitors hear you too softly."
+        }
+      }
+    }
+  },
+  "selector": {
+    "answer": {
+      "options": {
+        "on_talk": "When I speak",
+        "on_open": "When I open the picture"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "The BTicino integration is not ready yet."
+    },
+    "no_camera": {
+      "message": "The camera of the door station was not found."
+    },
+    "port_in_use": {
+      "message": "Port {port} is in use."
+    },
+    "pairing_code": {
+      "message": "In the Home app on your iPhone choose Add Accessory, More options, and enter this code: {code}"
+    }
+  }
+}
