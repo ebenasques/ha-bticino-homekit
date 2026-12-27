@@ -13,7 +13,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .const import BTICINO_DOMAIN, BTICINO_EVENT
+from .const import BTICINO_DOMAIN, BTICINO_EVENT, RECORDER_PATH, STATION_PORT
 from .stream import Call
 
 CAMERA_SUFFIX = "_doorbell_camera"
@@ -58,6 +58,7 @@ class HaStation:
         self._on_ring = on_ring
         self._call: Call | None = None
         self._ring_at = 0.0
+        self._recorder_path = RECORDER_PATH
         self._last_image: bytes | None = None
         self._old_image: bytes | None = None
 
@@ -77,6 +78,9 @@ class HaStation:
             if self._call is None or self._call.call_id != call_id:
                 self._call = Call(call_id)
             self._ring_at = time.monotonic()
+            path = data.get("recorder_stream_path")
+            if isinstance(path, str) and path.startswith("/"):
+                self._recorder_path = path
             self._old_image = self._last_image
             self._on_ring()
         elif kind == "call_answered":
@@ -106,6 +110,17 @@ class HaStation:
         if not url:
             raise HomeAssistantError("the door station gave no video address")
         return url
+
+    def recorder_source(self) -> str:
+        """Return the RTSP URL for recorders; it only works during a call."""
+        entry = self._hass.config_entries.async_get_entry(self._entry_id)
+        settings = {**entry.data, **entry.options} if entry is not None else {}
+        host = str(settings.get("agent_host") or "").strip()
+        if not host:
+            raise HomeAssistantError("the door station has no address")
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        return f"rtsp://{host}:{STATION_PORT}{self._recorder_path}"
 
     async def answer(self, call_id: str) -> None:
         """Answer the call."""

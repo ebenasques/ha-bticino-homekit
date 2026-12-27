@@ -42,7 +42,27 @@ Ignore that card.
   the door is really closed.
 - **Load:** video is passed on without converting it. Only sound is converted, and only
   while someone is watching.
-- No HomeKit Secure Video recording.
+- **Recording (off by default):** see below.
+
+## Recording with HomeKit Secure Video
+
+Needs a home hub (HomePod or Apple TV) and iCloud+. Turn it on in **Configure**, then in the
+Home app, in the camera's options.
+
+- Only doorbell calls are recorded, until the call ends or for 3 minutes at most. A recording
+  never switches the camera on, and never answers.
+- Watching and answering go first: a recording shares the connection of an open view and
+  gives its own up as soon as someone watches or answers. If the call is answered elsewhere,
+  on the station or in the manufacturer's app, the recording ends.
+- *As the station sends it* copies the picture and is the light choice. Try *Converted* only if
+  the Home app shows no recordings: it makes this computer encode video during a call.
+- With recording on, the Home app can also turn the camera off, by hand or when you are home or
+  away. Then there is no picture and no answering from Home, and turning it off during a call
+  answered from Home hangs up. The bell and the locks keep working.
+- Sound is recorded only if the Home app is set to, and only while a call answered from Home
+  is open. The rest is silent.
+
+Tested with a simulated home hub, not yet with a real one.
 
 ## Models
 
@@ -53,7 +73,8 @@ Ignore that card.
 
 ## Development
 
-`tests/run.sh python3` runs the tests. They need `HAP-python`, `pylibsrtp` and libopus.
+`tests/run.sh python3` runs the tests. They need `HAP-python`, `pylibsrtp`,
+libopus and FFmpeg.
 
 ## Notice
 

@@ -83,6 +83,22 @@ def open_port(ipv6: bool) -> socket.socket:
     return sock
 
 
+class ViewTap(Protocol):
+    """Lets a recording share the connection of a live view."""
+
+    async def make_way(self, view: object) -> None:
+        """Called before the view connects."""
+
+    def joined(self, view: object) -> None:
+        """The view has a new connection."""
+
+    def left(self, view: object) -> None:
+        """The view ended."""
+
+    def packet(self, view: object, video: bool, packet: bytes) -> None:
+        """One RTP packet of the station."""
+
+
 class LiveStream:
     """Connects one HomeKit streaming session to the station."""
 
@@ -95,6 +111,7 @@ class LiveStream:
         audio_sock: socket.socket,
         codec_factory: CodecFactory,
         on_end: Callable[[], None],
+        tap: ViewTap | None = None,
     ) -> None:
         """Prepare both directions; config is what pyhap negotiated."""
         self._station = station
@@ -102,6 +119,7 @@ class LiveStream:
         self._socks = (video_sock, audio_sock)
         self._codec_factory = codec_factory
         self._on_end = on_end
+        self._tap = tap
         self._loop = asyncio.get_running_loop()
         self._task: asyncio.Task[None] | None = None
         self._stopped = False
@@ -185,6 +203,8 @@ class LiveStream:
         rtsp, self._rtsp = self._rtsp, None
         if rtsp is not None:
             await rtsp.stop()
+        if self._tap is not None:
+            self._tap.left(self)
         self._worker.shutdown(wait=False, cancel_futures=True)
         call = self._station.call
         if (
@@ -246,12 +266,18 @@ class LiveStream:
         old, self._rtsp = self._rtsp, None
         if old is not None:
             await old.stop()
+        if self._tap is not None:
+            await self._tap.make_way(self)
         url = await self._station.stream_source()
         self._lost.clear()
         self._video.new_source()
         self._audio_clock.new_source()
-        client = RtspClient(url, self._video.push, self._on_station_audio, self._lost.set)
+        client = RtspClient(
+            url, self._on_station_video, self._on_station_audio, self._lost.set
+        )
         self._rtsp = client
+        if self._tap is not None:
+            self._tap.joined(self)
         self._connected_at = self._video.last_packet = time.monotonic()
         await client.start()
 
@@ -296,7 +322,14 @@ class LiveStream:
                 return "no picture"
 
     # ------------------------------------------------------ station to iPhone
+    def _on_station_video(self, packet: bytes) -> None:
+        self._video.push(packet)
+        if self._tap is not None:
+            self._tap.packet(self, True, packet)
+
     def _on_station_audio(self, packet: bytes) -> None:
+        if self._tap is not None:
+            self._tap.packet(self, False, packet)
         if is_rtcp(packet) or (parsed := rtp_payload(packet)) is None:
             return
         kind, _, timestamp, _, payload = parsed

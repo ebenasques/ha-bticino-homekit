@@ -74,7 +74,9 @@ class Station(unittest.IsolatedAsyncioTestCase):
         async def call(domain, service, data, blocking):
             self.calls.append((domain, service, data, blocking))
 
-        self.hass = NS(services=NS(async_call=call), states=self.states)
+        entry = NS(data={"agent_host": "192.0.2.9"}, options={})
+        self.hass = NS(services=NS(async_call=call), states=self.states,
+                       config_entries=NS(async_get_entry=lambda key: entry if key == "E" else None))
         self.st = station_module.HaStation(self.hass, "E", "camera.main", lambda: self.rings.append(1))
 
     def event(self, kind, call="c1", entry="E"):
@@ -129,6 +131,11 @@ class Station(unittest.IsolatedAsyncioTestCase):
         self.event("doorbell_pressed")
         CAMERA["images"] = [b"old", b"new"]
         self.assertEqual(await self.st.snapshot(1, 1), b"new")
+
+    def test_recorder_address(self):
+        self.assertEqual(self.st.recorder_source(), "rtsp://192.0.2.9:6554/doorbell-recorder")
+        self.st._event(NS(data={"entry_id": "E", "event_type": "doorbell_pressed", "call_id": "c", "recorder_stream_path": "/rec"}))
+        self.assertEqual(self.st.recorder_source(), "rtsp://192.0.2.9:6554/rec")
 
     async def test_no_address(self):
         CAMERA["url"] = None

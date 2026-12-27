@@ -22,7 +22,7 @@ from pyhap import tlv  # noqa: E402
 from pylibsrtp import Policy, Session  # noqa: E402
 
 from bticino_homekit.audio import pcm_to_ulaw  # noqa: E402
-from bticino_homekit.rtp import is_rtcp, rtp_payload  # noqa: E402
+from bticino_homekit.rtp import is_rtcp, rtp_payload, split_h264  # noqa: E402
 from bticino_homekit.stream import Call  # noqa: E402
 
 
@@ -42,6 +42,9 @@ class FakeAgent:
         self.with_audio = True
         self.big_nal = bytes([0x65]) + bytes(range(256)) * 12
         self.writers = set()
+        self.paths = {}  # open connections and what they play
+        self.frames = None  # real H.264: one list of NAL units per picture
+        self.ringing = True
 
     async def start(self):
         self.server = await asyncio.start_server(self._client, "127.0.0.1", 0)
@@ -76,7 +79,8 @@ class FakeAgent:
                 headers = {k.lower(): v.strip() for k, _, v in (line.partition(":") for line in lines[1:]) if v}
                 self.requests.append((method, url, headers))
                 body, extra, status = b"", "", "200 OK"
-                audio = "doorbell-video" not in url and self.with_audio
+                self.paths[writer] = url.split("6554")[-1].split("/")[3]
+                audio = "doorbell-" not in url and self.with_audio
                 if method == "DESCRIBE":
                     sdp = "v=0\r\ns=x\r\n"
                     if audio:
@@ -93,6 +97,8 @@ class FakeAgent:
                         talk_channel = channel
                     channels[url[-1]] = channel
                     extra = f"Transport: {headers['transport']}\r\nSession: abc;timeout=60\r\n"
+                elif method == "PLAY" and "recorder" in url and not self.ringing:
+                    status = "503 Service Unavailable"
                 elif method == "PLAY":
                     task = asyncio.create_task(self._play(writer, channels))
                 writer.write(f"RTSP/1.0 {status}\r\nCSeq: {headers['cseq']}\r\n{extra}Content-Length: {len(body)}\r\n\r\n".encode() + body)
@@ -104,6 +110,7 @@ class FakeAgent:
             if task:
                 task.cancel()
             self.writers.discard(writer)
+            self.paths.pop(writer, None)
             writer.close()
 
     async def _play(self, writer, channels):
@@ -115,7 +122,12 @@ class FakeAgent:
                     self._send(writer, channels["0"], 0, seq, 7000 + count * 160, False, frame)
                 if count % 2 == 0:
                     stamp += 3600
-                    self._send(writer, channels["1"], 96, seq, stamp, True, self.big_nal)
+                    if self.frames is None:
+                        self._send(writer, channels["1"], 96, seq, stamp, True, self.big_nal)
+                    else:
+                        parts = [p for nal in self.frames[count // 2 % len(self.frames)] for p in split_h264(nal, 1400)]
+                        for part in parts:
+                            self._send(writer, channels["1"], 96, seq, stamp, part is parts[-1], part)
                 seq += 1
                 count += 1
             await asyncio.sleep(0.02)
@@ -141,8 +153,16 @@ class FakeStation:
 
     async def stream_source(self):
         self.log.append("source")
+        # Home Assistant's BTicino integration refuses the view of an answered
+        # call while a connection without sound is open.
+        if self.call and self.call.answered and any("doorbell-" in p for p in self.agent.paths.values()):
+            raise RuntimeError("rtsp_consumer_active")
         path = "doorbell-video" if self.call and not self.call.answered else "doorbell"
         return f"rtsp://user:p%40ss@127.0.0.1:{self.agent.port}/{path}"
+
+    def recorder_source(self):
+        self.log.append("recorder")
+        return f"rtsp://127.0.0.1:{self.agent.port}/doorbell-recorder"
 
     async def answer(self, call_id):
         self.log.append(f"answer {call_id}")

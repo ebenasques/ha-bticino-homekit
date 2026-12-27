@@ -14,12 +14,14 @@
           "name": "Nombre",
           "doors": "Puertas",
           "answer": "Cuándo se contesta la llamada",
-          "talk_gain": "Volumen del micrófono"
+          "talk_gain": "Volumen del micrófono",
+          "record": "Grabar las llamadas (vídeo seguro de HomeKit)"
         },
         "data_description": {
           "doors": "En la app Casa solo aparecen como cerradura las puertas que elijas.",
           "answer": "Al abrir la imagen se puede contestar enseguida, o solo cuando hablas.",
-          "talk_gain": "Súbelo si las visitas te oyen bajo."
+          "talk_gain": "Súbelo si las visitas te oyen bajo.",
+          "record": "Hace falta un centro de la casa (HomePod o Apple TV) e iCloud+. Solo se graba durante una llamada. Después, activa la grabación en la app Casa, en las opciones de la cámara."
         }
       }
     },
@@ -36,12 +38,14 @@
         "data": {
           "doors": "Puertas",
           "answer": "Cuándo se contesta la llamada",
-          "talk_gain": "Volumen del micrófono"
+          "talk_gain": "Volumen del micrófono",
+          "record": "Grabar las llamadas (vídeo seguro de HomeKit)"
         },
         "data_description": {
           "doors": "En la app Casa solo aparecen como cerradura las puertas que elijas.",
           "answer": "Al abrir la imagen se puede contestar enseguida, o solo cuando hablas.",
-          "talk_gain": "Súbelo si las visitas te oyen bajo."
+          "talk_gain": "Súbelo si las visitas te oyen bajo.",
+          "record": "Hace falta un centro de la casa (HomePod o Apple TV) e iCloud+. Solo se graba durante una llamada. Después, activa la grabación en la app Casa, en las opciones de la cámara."
         }
       }
     }
@@ -51,6 +55,13 @@
       "options": {
         "on_talk": "Cuando hablo",
         "on_open": "Cuando abro la imagen"
+      }
+    },
+    "record": {
+      "options": {
+        "off": "No",
+        "copy": "Tal como lo envía la pantalla",
+        "convert": "Convertido (más trabajo para este equipo)"
       }
     }
   },

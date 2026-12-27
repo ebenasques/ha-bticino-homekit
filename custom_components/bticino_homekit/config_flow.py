@@ -23,9 +23,13 @@ from .const import (
     CONF_ANSWER,
     CONF_BTICINO_ENTRY,
     CONF_DOORS,
+    CONF_RECORD,
     CONF_TALK_GAIN,
     DOMAIN,
     FIRST_PORT,
+    RECORD_CONVERT,
+    RECORD_COPY,
+    RECORD_OFF,
 )
 from .station import find_camera, find_doors
 
@@ -56,6 +60,13 @@ def _options(hass: HomeAssistant, bticino_id: str, current: dict[str, Any]) -> d
         vol.Required(CONF_TALK_GAIN, default=current.get(CONF_TALK_GAIN, 1.0))
     ] = selector.NumberSelector(
         selector.NumberSelectorConfig(min=0.2, max=4, step=0.1)
+    )
+    fields[
+        vol.Required(CONF_RECORD, default=current.get(CONF_RECORD, RECORD_OFF))
+    ] = selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[RECORD_OFF, RECORD_COPY, RECORD_CONVERT], translation_key=CONF_RECORD
+        )
     )
     return fields
 

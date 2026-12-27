@@ -23,6 +23,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: sudo apt-get update && sudo apt-get install -y libopus0
+      - run: sudo apt-get update && sudo apt-get install -y libopus0 ffmpeg
       - run: pip install HAP-python==5.2.0 pylibsrtp==1.2.0
       - run: tests/run.sh python

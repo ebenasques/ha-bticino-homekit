@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 import logging
 from pathlib import Path
 import struct
@@ -19,8 +19,12 @@ from pyhap.camera import (
     Camera,
 )
 from pyhap.const import CATEGORY_VIDEO_DOOR_BELL
+from pyhap.hds_recording import RecordingPacket
+from pyhap.hksv_recording import EventTrigger, VideoAttributes
 
 from .audio import CodecFactory, PyAvOpus
+from .const import RECORD_CONVERT, RECORD_OFF
+from .recording import LONGEST, CallSource, Tap, record
 from .stream import LiveStream, Station, StreamOptions, open_port
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,10 +46,20 @@ RESOLUTIONS = [
     [320, 240, 15],
     [320, 180, 30],
 ]
+# The sizes home hubs are known to choose. Unconverted video keeps its own size.
+RECORD_SIZES = [
+    (1920, 1080, 30),
+    (1280, 720, 30),
+    (1600, 1200, 30),
+    (1440, 1080, 30),
+    (1280, 960, 30),
+    (1024, 768, 30),
+]
+RECORD_SIZES_CONVERT = [(1280, 720, 24), (1024, 768, 24)]
 PLACEHOLDER = Path(__file__).parent / "placeholder.jpg"
 
 
-class DoorStation(Station, Protocol):
+class DoorStation(Station, CallSource, Protocol):
     """The station as the accessory sees it."""
 
     async def snapshot(self, width: int, height: int) -> bytes | None:
@@ -66,6 +80,8 @@ class Doorbell(Camera):  # type: ignore[misc]
         address: str,
         doors: list[tuple[str, Callable[[], Awaitable[None]]]],
         codec_factory: CodecFactory = PyAvOpus,
+        record_mode: str = RECORD_OFF,
+        ffmpeg: str = "ffmpeg",
     ) -> None:
         """Add the services; their order must stay the same between versions."""
         super().__init__(
@@ -109,6 +125,15 @@ class Doorbell(Camera):  # type: ignore[misc]
             target.setter_callback = self._lock_setter(index, open_door)
             self._locks.append((current, target))
 
+        self._tap = Tap()
+        self._record_mode = record_mode
+        self._ffmpeg = ffmpeg
+        self._motion: asyncio.Task[None] | None = None
+        if record_mode != RECORD_OFF:
+            # Last, so that every other service keeps its number and the Home
+            # app keeps its settings when recording is switched on or off.
+            self._setup_recording_management({"recording_audio": False})
+
     def setup_message(self) -> None:
         """The pairing code is shown by Home Assistant, not on the console."""
 
@@ -116,6 +141,62 @@ class Doorbell(Camera):  # type: ignore[misc]
     def ring(self) -> None:
         """Someone pressed the bell."""
         self._ring_char.set_value(0)
+        if (
+            self._record_mode != RECORD_OFF
+            and self.homekit_camera_active
+            and (self._motion is None or self._motion.done())
+        ):
+            self._motion = self._spawn(self._show_motion())
+
+    # -------------------------------------------------------------- recording
+    def _default_recording_configs(self, options: dict[str, Any]) -> tuple[Any, Any, Any]:
+        """Offer what a home hub can choose from."""
+        general, video, audio = super()._default_recording_configs({})
+        general.prebuffer_length_ms = 0  # the camera is off until someone rings
+        general.event_triggers = EventTrigger.MOTION | EventTrigger.DOORBELL
+        converts = self._record_mode == RECORD_CONVERT
+        video[0].attributes = [
+            VideoAttributes(*size)
+            for size in (RECORD_SIZES_CONVERT if converts else RECORD_SIZES)
+        ]
+        return general, video, audio
+
+    async def _show_motion(self) -> None:
+        """The hub records while there is motion: here, during the call."""
+        self.set_motion_detected(True)
+        try:
+            end = asyncio.get_running_loop().time() + LONGEST
+            while self._station.call and asyncio.get_running_loop().time() < end:
+                await asyncio.sleep(0.5)
+        finally:
+            self.set_motion_detected(False)
+
+    async def handle_recording_stream(
+        self, stream_id: int
+    ) -> AsyncGenerator[RecordingPacket]:
+        """Send the call to the home hub."""
+        selected = self.selected_recording_configuration
+        if selected is None:
+            return
+        packets = record(
+            self._station,
+            self._tap,
+            self._ffmpeg,
+            self._record_mode,
+            selected,
+            sound=self.recording_audio_active,
+        )
+        try:
+            async for packet in packets:
+                yield packet
+        finally:
+            await packets.aclose()
+
+    def homekit_camera_active_changed(self, active: bool) -> None:
+        """Close the live views when the camera is turned off in the Home app."""
+        if not active:
+            for session_id in list(self.sessions):
+                self._spawn(self._ended(session_id))
 
     # ------------------------------------------------------------------- door
     def _lock_setter(
@@ -159,6 +240,8 @@ class Doorbell(Camera):  # type: ignore[misc]
     # ---------------------------------------------------------------- picture
     async def async_get_snapshot(self, image_size: dict[str, Any]) -> bytes:
         """Return a still picture; never switches the camera on."""
+        if not self.homekit_camera_active:
+            return await self._no_picture()
         width = int(image_size.get("image-width", 640))
         height = int(image_size.get("image-height", 360))
         try:
@@ -168,6 +251,9 @@ class Doorbell(Camera):  # type: ignore[misc]
             image = None
         if image and image.startswith(b"\xff\xd8"):
             return image
+        return await self._no_picture()
+
+    async def _no_picture(self) -> bytes:
         if self._placeholder is None:
             self._placeholder = await asyncio.get_running_loop().run_in_executor(
                 None, PLACEHOLDER.read_bytes
@@ -226,6 +312,9 @@ class Doorbell(Camera):  # type: ignore[misc]
         self, session_info: dict[str, Any], stream_config: dict[str, Any]
     ) -> bool:
         """Start one live view."""
+        if not self.homekit_camera_active:
+            _release(session_info)
+            return False
         sockets = session_info.pop("sockets", None)
         if sockets is None:
             return False
@@ -239,6 +328,7 @@ class Doorbell(Camera):  # type: ignore[misc]
                 *sockets,
                 codec_factory=self._codec_factory,
                 on_end=lambda: self._spawn(self._ended(session_id)),
+                tap=self._tap,
             )
         except Exception:
             _LOGGER.exception("Could not start the live view")
@@ -276,15 +366,18 @@ class Doorbell(Camera):  # type: ignore[misc]
         await self.stop_stream(session)
         self.set_streaming_available(session["stream_idx"])
 
-    def _spawn(self, coro: Any) -> None:
+    def _spawn(self, coro: Any) -> asyncio.Task[None]:
         task = asyncio.get_running_loop().create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
     async def stop(self) -> None:
         """Close every live view."""
         for index in list(self._last_door_order):
             self._show_locked(index)
+        if self._motion is not None:
+            self._motion.cancel()
         for session_id in list(self.sessions):
             session = self.sessions.pop(session_id)
             await self.stop_stream(session)

@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 
 from homeassistant.components import network, persistent_notification, zeroconf
+from homeassistant.components.ffmpeg import get_ffmpeg_manager
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_NAME, CONF_PORT, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, callback
@@ -20,8 +21,10 @@ from .const import (
     CONF_ANSWER,
     CONF_BTICINO_ENTRY,
     CONF_DOORS,
+    CONF_RECORD,
     CONF_TALK_GAIN,
     DOMAIN,
+    RECORD_OFF,
 )
 from .server import Driver
 from .station import HaStation, find_camera, find_doors
@@ -107,12 +110,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomeKitEntry) -> bool:
         ),
         address,
         doors,
+        record_mode=entry.options.get(CONF_RECORD, RECORD_OFF),
+        ffmpeg=get_ffmpeg_manager(hass).binary,
     )
     accessory.set_info_service(
         manufacturer="BTicino",
         model="Classe 300X/100X",
         serial_number=entry.entry_id[-12:],
-        firmware_revision="0.1.0",
+        firmware_revision="0.2.0",
     )
     await hass.async_add_executor_job(driver.add_accessory, accessory)  # reads a file
     try:

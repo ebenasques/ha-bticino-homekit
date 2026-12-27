@@ -14,12 +14,14 @@
           "name": "Nom",
           "doors": "Portes",
           "answer": "Quan es contesta la trucada",
-          "talk_gain": "Volum del micròfon"
+          "talk_gain": "Volum del micròfon",
+          "record": "Gravar les trucades (vídeo segur de HomeKit)"
         },
         "data_description": {
           "doors": "A l'app Casa només hi surten com a pany les portes que triïs.",
           "answer": "En obrir la imatge es pot contestar de seguida, o només quan parles.",
-          "talk_gain": "Apuja'l si les visites et senten fluix."
+          "talk_gain": "Apuja'l si les visites et senten fluix.",
+          "record": "Cal un centre de la casa (HomePod o Apple TV) i iCloud+. Només es grava durant una trucada. Després, activa la gravació a l'app Casa, a les opcions de la càmera."
         }
       }
     },
@@ -36,12 +38,14 @@
         "data": {
           "doors": "Portes",
           "answer": "Quan es contesta la trucada",
-          "talk_gain": "Volum del micròfon"
+          "talk_gain": "Volum del micròfon",
+          "record": "Gravar les trucades (vídeo segur de HomeKit)"
         },
         "data_description": {
           "doors": "A l'app Casa només hi surten com a pany les portes que triïs.",
           "answer": "En obrir la imatge es pot contestar de seguida, o només quan parles.",
-          "talk_gain": "Apuja'l si les visites et senten fluix."
+          "talk_gain": "Apuja'l si les visites et senten fluix.",
+          "record": "Cal un centre de la casa (HomePod o Apple TV) i iCloud+. Només es grava durant una trucada. Després, activa la gravació a l'app Casa, a les opcions de la càmera."
         }
       }
     }
@@ -51,6 +55,13 @@
       "options": {
         "on_talk": "Quan parlo",
         "on_open": "Quan obro la imatge"
+      }
+    },
+    "record": {
+      "options": {
+        "off": "No",
+        "copy": "Tal com l'envia la pantalla",
+        "convert": "Convertit (més feina per a aquest equip)"
       }
     }
   },

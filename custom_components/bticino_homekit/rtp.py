@@ -166,6 +166,11 @@ class TimestampMap:
         self._last_at = time.monotonic()
         self._offset: int | None = None
 
+    @property
+    def last(self) -> int:
+        """The latest timestamp given out."""
+        return self._last_out
+
     def new_source(self) -> None:
         """The next packet comes from another source."""
         self._offset = None

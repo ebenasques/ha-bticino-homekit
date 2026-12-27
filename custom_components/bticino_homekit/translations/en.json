@@ -14,12 +14,14 @@
           "name": "Name",
           "doors": "Doors",
           "answer": "When to answer a call",
-          "talk_gain": "Microphone volume"
+          "talk_gain": "Microphone volume",
+          "record": "Record rings for HomeKit Secure Video"
         },
         "data_description": {
           "doors": "Only the doors you choose appear as locks in the Home app.",
           "answer": "Opening the picture can answer the call at once, or only when you speak.",
-          "talk_gain": "Raise it if visitors hear you too softly."
+          "talk_gain": "Raise it if visitors hear you too softly.",
+          "record": "Needs a home hub (HomePod or Apple TV) and iCloud+. Only calls are recorded. Then turn recording on in the Home app, in the camera's options."
         }
       }
     },
@@ -36,12 +38,14 @@
         "data": {
           "doors": "Doors",
           "answer": "When to answer a call",
-          "talk_gain": "Microphone volume"
+          "talk_gain": "Microphone volume",
+          "record": "Record rings for HomeKit Secure Video"
         },
         "data_description": {
           "doors": "Only the doors you choose appear as locks in the Home app.",
           "answer": "Opening the picture can answer the call at once, or only when you speak.",
-          "talk_gain": "Raise it if visitors hear you too softly."
+          "talk_gain": "Raise it if visitors hear you too softly.",
+          "record": "Needs a home hub (HomePod or Apple TV) and iCloud+. Only calls are recorded. Then turn recording on in the Home app, in the camera's options."
         }
       }
     }
@@ -51,6 +55,13 @@
       "options": {
         "on_talk": "When I speak",
         "on_open": "When I open the picture"
+      }
+    },
+    "record": {
+      "options": {
+        "off": "Off",
+        "copy": "As the station sends it",
+        "convert": "Converted (more work for this computer)"
       }
     }
   },
