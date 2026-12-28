@@ -75,7 +75,7 @@ class Station(unittest.IsolatedAsyncioTestCase):
             self.calls.append((domain, service, data, blocking))
 
         entry = NS(data={"agent_host": "192.0.2.9"}, options={})
-        self.hass = NS(services=NS(async_call=call), states=self.states,
+        self.hass = NS(async_create_task=lambda coro: asyncio.get_running_loop().create_task(coro), services=NS(async_call=call), states=self.states,
                        config_entries=NS(async_get_entry=lambda key: entry if key == "E" else None))
         self.st = station_module.HaStation(self.hass, "E", "camera.main", lambda: self.rings.append(1))
 
@@ -86,7 +86,7 @@ class Station(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(station_module.find_camera(self.hass, "E"), "camera.main")
         self.assertEqual(station_module.find_doors(self.hass, "E"), {"c": "Street"})
 
-    def test_call(self):
+    async def test_call(self):
         self.event("doorbell_pressed", entry="other")
         self.assertIsNone(self.st.call)
         self.event("doorbell_pressed")
@@ -101,7 +101,7 @@ class Station(unittest.IsolatedAsyncioTestCase):
         self.event("call_ended")
         self.assertIsNone(self.st.call)
 
-    def test_forgotten_ring(self):
+    async def test_forgotten_ring(self):
         self.event("doorbell_pressed")
         self.st._ring_at -= 500
         self.assertIsNone(self.st.call)
@@ -129,10 +129,17 @@ class Station(unittest.IsolatedAsyncioTestCase):
     async def test_new_picture_after_ring(self):
         self.assertEqual(await self.st.snapshot(1, 1), b"old")
         self.event("doorbell_pressed")
-        CAMERA["images"] = [b"old", b"new"]
+        self.assertIsNone(await self.st.snapshot(1, 1))
+        CAMERA["images"] = [b"new"]
         self.assertEqual(await self.st.snapshot(1, 1), b"new")
 
-    def test_recorder_address(self):
+    async def test_last_visitor_is_known_without_an_earlier_request(self):
+        self.event("doorbell_pressed")
+        self.assertIsNone(await self.st.snapshot(1, 1))
+        self.st._ring_at -= 60
+        self.assertEqual(await self.st.snapshot(1, 1), b"old")
+
+    async def test_recorder_address(self):
         self.assertEqual(self.st.recorder_source(), "rtsp://192.0.2.9:6554/doorbell-recorder")
         self.st._event(NS(data={"entry_id": "E", "event_type": "doorbell_pressed", "call_id": "c", "recorder_stream_path": "/rec"}))
         self.assertEqual(self.st.recorder_source(), "rtsp://192.0.2.9:6554/rec")

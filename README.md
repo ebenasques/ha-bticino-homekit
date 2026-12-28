@@ -42,6 +42,9 @@ Ignore that card.
   the door is really closed.
 - **Load:** video is passed on without converting it. Only sound is converted, and only
   while someone is watching.
+- **Picture in the notification:** taken from the first image of the call, so that it does not
+  hold the notification up. If there is none within 2.5 seconds, a neutral picture is sent,
+  never the last visitor.
 - **Recording (off by default):** see below.
 
 ## Recording with HomeKit Secure Video

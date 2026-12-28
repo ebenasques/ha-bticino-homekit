@@ -19,7 +19,6 @@ from .stream import Call
 CAMERA_SUFFIX = "_doorbell_camera"
 RING_SECONDS = 120  # forget an unanswered call whose end was never reported
 FRESH_RING = 15
-PICTURE_WAIT = 4.0
 
 
 def find_camera(hass: HomeAssistant, entry_id: str) -> str | None:
@@ -59,8 +58,7 @@ class HaStation:
         self._call: Call | None = None
         self._ring_at = 0.0
         self._recorder_path = RECORDER_PATH
-        self._last_image: bytes | None = None
-        self._old_image: bytes | None = None
+        self._old_image: asyncio.Task[bytes | None] | None = None
 
     @callback
     def listen(self) -> Callable[[], None]:
@@ -81,7 +79,8 @@ class HaStation:
             path = data.get("recorder_stream_path")
             if isinstance(path, str) and path.startswith("/"):
                 self._recorder_path = path
-            self._old_image = self._last_image
+            # The new picture is taken seconds later, so this is the last visitor's.
+            self._old_image = self._hass.async_create_task(self._image())
             self._on_ring()
         elif kind == "call_answered":
             if self._call is not None and self._call.call_id == call_id:
@@ -138,15 +137,22 @@ class HaStation:
             data["call_id"] = call_id
         await self._hass.services.async_call(BTICINO_DOMAIN, service, data, blocking=True)
 
+    async def _image(self) -> bytes | None:
+        try:
+            image = await async_get_image(self._hass, self._camera, timeout=5)
+        except HomeAssistantError:
+            return None
+        return image.content
+
     async def snapshot(self, width: int, height: int) -> bytes | None:
-        """Return the latest picture; just after a ring, wait for the new one."""
-        deadline = min(self._ring_at + FRESH_RING, time.monotonic() + PICTURE_WAIT)
-        while True:
-            image = (await async_get_image(self._hass, self._camera, timeout=5)).content
-            if image != self._old_image or time.monotonic() >= deadline:
-                self._last_image = image
-                return image
-            await asyncio.sleep(0.5)
+        """Return the latest picture; None while it is still the last visitor's."""
+        if (
+            self._old_image is not None
+            and time.monotonic() - self._ring_at < FRESH_RING
+            and await self._image() == await self._old_image
+        ):
+            return None
+        return await self._image()
 
     async def open_door(self, registry_id: str) -> None:
         """Press a door button once."""

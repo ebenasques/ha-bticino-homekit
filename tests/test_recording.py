@@ -187,7 +187,7 @@ class Record(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.hub.open()).message["status"], 0)
         await until(lambda: len(self.hub.fragments) >= 4, 12)
         self.assertLess(self.hub.times[1] - started, 4)
-        self.assertEqual(self.station.log, ["recorder"])  # never the address that starts the camera
+        self.assertEqual(self.station.log, ["recorder"] * 2)  # never the address that starts the camera
         self.hang_up()
         await until(lambda: self.hub.ended, 6)
         await until(lambda: motion.value is False)
@@ -256,8 +256,10 @@ class Record(unittest.IsolatedAsyncioTestCase):
     async def test_off_until_the_hub_enables_it(self):
         self.ring()
         self.assertEqual((await self.hub.open()).message["status"], 1)
-        self.assertIn("refused", self.acc.recording_report()["events"][-1])
-        self.assertEqual(self.agent.connections, 0)
+        self.assertTrue(any("refused" in e for e in self.acc.recording_report()["events"]))
+        await until(lambda: self.acc._picture.done())
+        self.assertEqual(self.station.log, ["recorder"])  # only the first picture
+        await until(lambda: not self.agent.writers)
 
     async def test_station_not_ready_at_once(self):
         self.agent.ringing = False
@@ -288,7 +290,7 @@ class Record(unittest.IsolatedAsyncioTestCase):
         await until(lambda: self.hub.fragments, 8)
         await self.hub.close()
         await until(lambda: not self.agent.writers)
-        self.assertIsNone(self.acc._tap.recording)
+        self.assertEqual(self.acc._tap.recordings, [])
 
     async def test_camera_off(self):
         self.hub.enable()
@@ -304,6 +306,55 @@ class Record(unittest.IsolatedAsyncioTestCase):
         phone.play()
         await asyncio.sleep(0.3)
         self.assertFalse(self.agent.writers)
+
+    def only_old_pictures(self):
+        async def snapshot(width, height):
+            return None
+
+        self.station.snapshot = snapshot
+
+    async def test_first_picture_comes_from_the_call(self):
+        self.only_old_pictures()
+        loop = asyncio.get_running_loop()
+        self.ring()
+        started = loop.time()
+        image = await self.acc.async_get_snapshot({})
+        self.assertLess(loop.time() - started, 2.4)
+        with tempfile.NamedTemporaryFile(suffix=".jpg") as file:
+            file.write(image)
+            file.flush()
+            size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", file.name],
+                                  capture_output=True, check=True).stdout.decode().strip()
+        self.assertEqual(size, "mjpeg,960,576")
+        self.assertTrue(any("from the call" in e for e in self.acc.recording_report()["events"]))
+        await until(lambda: not self.agent.writers)
+        self.assertEqual(self.acc._tap.recordings, [])
+
+    async def test_no_first_picture_holds_nothing_up(self):
+        self.only_old_pictures()
+        self.agent.silent = True
+        loop = asyncio.get_running_loop()
+        self.ring()
+        started = loop.time()
+        images = await asyncio.gather(*(self.acc.async_get_snapshot({}) for _ in range(2)))
+        self.assertLess(loop.time() - started, 3)
+        self.assertEqual(images[0], await self.acc._no_picture())
+        started = loop.time()
+        await self.acc.async_get_snapshot({})
+        self.assertLess(loop.time() - started, 0.5)
+        self.hang_up()
+        await until(lambda: self.acc._picture.done() and not self.agent.writers)
+
+    async def test_first_picture_gives_way_to_a_view(self):
+        self.agent.silent = True
+        self.ring()
+        await until(lambda: self.agent.paths)
+        phone = self.phone()
+        phone.play()
+        await until(lambda: list(self.agent.paths.values()) == ["doorbell-video"])
+        self.agent.silent = False
+        await until(lambda: self.acc._picture.done())
+        self.assertTrue(self.acc._picture.result().startswith(b"\xff\xd8"))
 
     async def test_numbers_of_the_other_services_stay(self):
         def numbers(driver):

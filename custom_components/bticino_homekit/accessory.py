@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 import logging
+import math
 from pathlib import Path
 import struct
 from typing import Any, Protocol
@@ -27,7 +28,7 @@ from pyhap.hksv_recording import EventTrigger, VideoAttributes
 
 from .audio import CodecFactory, PyAvOpus
 from .const import RECORD_CONVERT, RECORD_OFF
-from .recording import LONGEST, CallSource, Tap, record
+from .recording import LONGEST, CallSource, Tap, first_picture, record
 from .stream import LiveStream, Station, StreamOptions, open_port
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +37,8 @@ SECURED = 1
 UNSECURED = 0
 RELOCK_SECONDS = 5
 SETUP_TIMEOUT = 30
+PICTURE_WAIT = 2.5  # seconds after the ring; the notification may be waiting
+RING_NOTES = 30  # seconds after a ring in which picture requests are noted
 STREAM_COUNT = 2
 RESOLUTIONS = [
     [1280, 720, 30],
@@ -66,7 +69,7 @@ class DoorStation(Station, CallSource, Protocol):
     """The station as the accessory sees it."""
 
     async def snapshot(self, width: int, height: int) -> bytes | None:
-        """Return the latest JPEG picture."""
+        """Return the latest JPEG picture; None if it is from before the ring."""
 
 
 class Doorbell(Camera):  # type: ignore[misc]
@@ -132,6 +135,8 @@ class Doorbell(Camera):  # type: ignore[misc]
         self._record_mode = record_mode
         self._ffmpeg = ffmpeg
         self._motion: asyncio.Task[None] | None = None
+        self._picture: asyncio.Task[bytes | None] | None = None
+        self._ring_at = -math.inf
         self._events: deque[str] = deque(maxlen=40)
         if record_mode != RECORD_OFF:
             # Last, so that every other service keeps its number and the Home
@@ -145,6 +150,13 @@ class Doorbell(Camera):  # type: ignore[misc]
     def ring(self) -> None:
         """Someone pressed the bell."""
         self._ring_char.set_value(0)
+        self._ring_at = asyncio.get_running_loop().time()
+        if self.homekit_camera_active and (
+            self._picture is None or self._picture.done()
+        ):
+            self._picture = asyncio.get_running_loop().create_task(
+                self._first_picture()
+            )
         if (
             self._record_mode != RECORD_OFF
             and self.homekit_camera_active
@@ -285,10 +297,35 @@ class Doorbell(Camera):  # type: ignore[misc]
         current.set_value(SECURED)
 
     # ---------------------------------------------------------------- picture
+    async def _first_picture(self) -> bytes | None:
+        """Take a picture from the video of the call that starts now."""
+        try:
+            image = await first_picture(self._station, self._tap, self._ffmpeg)
+        except Exception as err:  # noqa: BLE001 - a missing picture is no error
+            _LOGGER.debug("No first picture: %s", err)
+            image = None
+        self._note(
+            f"first picture: {len(image or b'')} bytes, {self._since_ring():.1f} s"
+        )
+        return image
+
+    def _since_ring(self) -> float:
+        return asyncio.get_running_loop().time() - self._ring_at
+
     async def async_get_snapshot(self, image_size: dict[str, Any]) -> bytes:
         """Return a still picture; never switches the camera on."""
+        asked = self._since_ring()
+        image, kind = await self._still(image_size)
+        if asked < RING_NOTES:
+            self._note(
+                f"picture asked {asked:.1f} s after the ring,"
+                f" sent at {self._since_ring():.1f} s: {kind}"
+            )
+        return image
+
+    async def _still(self, image_size: dict[str, Any]) -> tuple[bytes, str]:
         if not self.homekit_camera_active:
-            return await self._no_picture()
+            return await self._no_picture(), "camera off"
         width = int(image_size.get("image-width", 640))
         height = int(image_size.get("image-height", 360))
         try:
@@ -297,8 +334,18 @@ class Doorbell(Camera):  # type: ignore[misc]
             _LOGGER.debug("No picture: %s", err)
             image = None
         if image and image.startswith(b"\xff\xd8"):
-            return image
-        return await self._no_picture()
+            return image, "saved"
+        if self._picture is not None and self._since_ring() < RING_NOTES:
+            left = max(0.0, PICTURE_WAIT - self._since_ring())
+            await asyncio.wait({self._picture}, timeout=left)
+            if (
+                self._picture.done()
+                and not self._picture.cancelled()
+                and (image := self._picture.result())
+            ):
+                return image, "from the call"
+        # Better none than the face of the last visitor.
+        return await self._no_picture(), "none"
 
     async def _no_picture(self) -> bytes:
         if self._placeholder is None:
@@ -423,8 +470,9 @@ class Doorbell(Camera):  # type: ignore[misc]
         """Close every live view."""
         for index in list(self._last_door_order):
             self._show_locked(index)
-        if self._motion is not None:
-            self._motion.cancel()
+        for task in (self._motion, self._picture):
+            if task is not None:
+                task.cancel()
         for session_id in list(self.sessions):
             session = self.sessions.pop(session_id)
             await self.stop_stream(session)

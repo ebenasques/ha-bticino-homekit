@@ -1,8 +1,8 @@
-"""HomeKit Secure Video: hands the picture of a doorbell call to the home hub.
+"""What the home hub gets of a doorbell call: the recording and the first picture.
 
 The station accepts three connections, and Home Assistant refuses to open the
-view of an answered call while another one is connected. So a recording shares
-the connection of a live view when there is one. It only has its own, on the
+view of an answered call while another one is connected. So both share
+the connection of a live view when there is one. They only have their own, on the
 address the station keeps for recorders, while nobody watches or answers. That
 address never switches the camera on.
 """
@@ -31,6 +31,8 @@ _LOGGER = logging.getLogger(__name__)
 LONGEST = 180.0  # seconds of one recording
 SILENCE = 8.0  # end it after this long without picture
 FRAGMENT_WAIT = 20.0
+PICTURE_SEARCH = 8.0  # give up on the first picture of a call after this long
+DECODE_WAIT = 5.0
 POLL = 0.2
 MAX_BACKLOG = 4 * 1024 * 1024
 MAX_FRAME = 2 * 1024 * 1024
@@ -213,44 +215,45 @@ def _signed(difference: int) -> int:
 
 
 class Tap:
-    """Where live views offer their packets to a recording."""
+    """Where live views offer their packets to recordings."""
 
     def __init__(self) -> None:
         """Nobody watches and nothing records."""
         self.views: list[object] = []  # live views that use the station
-        self.recording: Recording | None = None
+        self.recordings: list[Recording] = []
 
     async def make_way(self, view: object) -> None:
         """A view is about to connect: leave the station to it."""
         if view not in self.views:
             self.views.append(view)
-        if self.recording is not None:
-            await self.recording.release()
+        for recording in list(self.recordings):
+            await recording.release()
 
     def joined(self, view: object) -> None:
         """The view has a new connection."""
-        if (recording := self.recording) and recording.source in (None, view):
-            recording.use(view)
+        for recording in self.recordings:
+            if recording.source in (None, view):
+                recording.use(view)
 
     def left(self, view: object) -> None:
         """The view ended."""
         if view in self.views:
             self.views.remove(view)
-        if self.recording is not None and self.recording.source is view:
-            self.recording.source = None
+        for recording in self.recordings:
+            if recording.source is view:
+                recording.source = None
 
     def packet(self, view: object, video: bool, packet: bytes) -> None:
         """Pass on one packet of a view."""
-        if (recording := self.recording) is None:
-            return
-        if recording.source is None:
-            recording.use(view)
-        if recording.source is view:
-            recording.push(video, packet)
+        for recording in self.recordings:
+            if recording.source is None:
+                recording.use(view)
+            if recording.source is view:
+                recording.push(video, packet)
 
 
 class Recording:
-    """Feeds one recording for as long as its call lasts."""
+    """Feeds one recording, or the search for a picture, while its call lasts."""
 
     def __init__(
         self, station: CallSource, tap: Tap, call: Call, flv: Flv
@@ -425,7 +428,7 @@ async def record(
 
     flv = Flv(write, sound=sound)
     recording = Recording(station, tap, call, flv)
-    tap.recording = recording
+    tap.recordings.append(recording)
 
     async def feed() -> None:
         try:
@@ -457,8 +460,59 @@ async def record(
             if packet.is_last:
                 return
     finally:
-        if tap.recording is recording:
-            tap.recording = None
+        tap.recordings.remove(recording)
+        for task in tasks:
+            task.cancel()
+        await asyncio.wait(tasks)
+        if process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
+
+
+async def first_picture(station: CallSource, tap: Tap, binary: str) -> bytes | None:
+    """Return the current call's first picture as JPEG, or None."""
+    call = station.call
+    if call is None:
+        return None
+    # Started first: it gets ready while the connection opens.
+    process = await asyncio.create_subprocess_exec(
+        binary,
+        "-hide_banner", "-nostats", "-loglevel", "error",
+        "-f", "flv", "-i", "pipe:0", "-map", "0:v:0", "-frames:v", "1",
+        "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", "4", "-f", "image2pipe", "pipe:1",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )  # fmt: skip
+    stdin = process.stdin
+    assert stdin is not None
+    found = asyncio.Event()
+
+    def write(tag: bytes) -> None:
+        if found.is_set() or stdin.is_closing():
+            return
+        stdin.write(tag)
+        if tag[0] == 9 and tag[11:13] == b"\x17\x01":  # a whole keyframe
+            found.set()
+
+    recording = Recording(station, tap, call, Flv(write, sound=False))
+    tap.recordings.append(recording)
+    loop = asyncio.get_running_loop()
+    tasks = {loop.create_task(recording.run()), loop.create_task(found.wait())}
+    try:
+        await asyncio.wait(
+            tasks, timeout=PICTURE_SEARCH, return_when=asyncio.FIRST_COMPLETED
+        )
+        if not found.is_set():
+            return None
+        async with asyncio.timeout(DECODE_WAIT):
+            image, _ = await process.communicate()
+        return image if image.startswith(b"\xff\xd8") else None
+    except TimeoutError:
+        return None
+    finally:
+        tap.recordings.remove(recording)
         for task in tasks:
             task.cancel()
         await asyncio.wait(tasks)
