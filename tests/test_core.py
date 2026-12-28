@@ -118,9 +118,9 @@ class Live(unittest.IsolatedAsyncioTestCase):
         pcm = b"".join(ulaw_to_pcm(p[12:]) for p in self.agent.talk)
         self.assertAlmostEqual(dominant(pcm[4000:]), 700, delta=20)
         phone.stop()
-        await until(lambda: not self.agent.writers)
+        # The session is forgotten just after the connection closes.
+        await until(lambda: not self.agent.writers and not self.acc.sessions)
         self.assertEqual(self.station.log, ["source"])
-        self.assertEqual(self.acc.sessions, {})
         self.assertIn("Basic", self.agent.requests[0][2]["authorization"])
         self.assertNotIn("user", self.agent.requests[0][1])
 
