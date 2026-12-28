@@ -7,6 +7,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from fractions import Fraction
 from functools import partial
 from pathlib import Path
 
@@ -124,6 +125,10 @@ def probe(data):
     streams = {s["codec_type"]: s for s in info["streams"]}
     stamps = [int(t) for t in times]
     assert all(a < b for a, b in zip(stamps, stamps[1:])), "pictures out of order"
+    # The first picture stays until the second: that time is the connection's, not the rate.
+    base = Fraction(streams["video"]["time_base"])
+    streams["video"]["packets"] = len(stamps)
+    streams["video"]["rate"] = (len(stamps) - 2) / float((stamps[-1] - stamps[1]) * base)
     loud = float(level.split("max_volume: ")[1].split(" dB")[0])
     return streams["video"], streams["audio"], errors, loud
 
@@ -203,7 +208,8 @@ class Record(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((video["codec_name"], video["width"], video["height"]), ("h264", 960, 576))
         self.assertEqual((audio["codec_name"], audio["sample_rate"], audio["channels"]), ("aac", "32000", 1))
         self.assertLess(loud, -80)
-        self.assertAlmostEqual(int(video["nb_read_frames"]) / float(video["duration"]), 25, delta=1)
+        self.assertEqual(int(video["nb_read_frames"]), video["packets"])
+        self.assertAlmostEqual(video["rate"], 25, delta=1)
         self.assertAlmostEqual(float(audio["duration"]), float(video["duration"]), delta=0.8)
         await until(lambda: not self.agent.writers)
 
