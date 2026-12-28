@@ -23,7 +23,9 @@ to the street. This integration adds that. It runs inside Home Assistant: no Hom
 - **The [BTicino C300X/C100X](https://github.com/memphi2/ha-bticino-c300x) integration** with
   its device agent, already working. That project is not mine. It needs SSH access on the
   station, which a station does not have from the factory: read its set-up guide and its
-  warnings first.
+  warnings first. The station used for the tests below runs the official firmware 1.7.19,
+  **modified to allow SSH**. Loading a modified firmware is at your own risk and can leave the
+  station unusable. This project does not provide firmware or explain how to modify it.
 - **A home hub** (HomePod or Apple TV) to use it away from home. Recording also needs iCloud+.
 
 ## Step by step
@@ -164,7 +166,7 @@ it to an [issue](https://github.com/ebenasques/ha-bticino-homekit/issues).
 
 | Model | State |
 |---|---|
-| Classe 300X (firmware 1.7.19, device agent 4.0.1) | Works in one home |
+| Classe 300X (official firmware 1.7.19 modified to allow SSH, device agent 4.0.1) | Works in one home |
 | Classe 100X | Not tested |
 
 In that home, with Home Assistant 2026.12.2, an iPhone and a HomePod: notification with the
