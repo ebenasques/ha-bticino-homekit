@@ -117,7 +117,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomeKitEntry) -> bool:
         manufacturer="BTicino",
         model="Classe 300X/100X",
         serial_number=entry.entry_id[-12:],
-        firmware_revision="0.2.0",
+        firmware_revision="0.2.1",
     )
     await hass.async_add_executor_job(driver.add_accessory, accessory)  # reads a file
     try:

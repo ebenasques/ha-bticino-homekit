@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import asdict
+from datetime import UTC, datetime
 import logging
 from pathlib import Path
 import struct
@@ -129,6 +132,7 @@ class Doorbell(Camera):  # type: ignore[misc]
         self._record_mode = record_mode
         self._ffmpeg = ffmpeg
         self._motion: asyncio.Task[None] | None = None
+        self._events: deque[str] = deque(maxlen=40)
         if record_mode != RECORD_OFF:
             # Last, so that every other service keeps its number and the Home
             # app keeps its settings when recording is switched on or off.
@@ -163,6 +167,7 @@ class Doorbell(Camera):  # type: ignore[misc]
 
     async def _show_motion(self) -> None:
         """The hub records while there is motion: here, during the call."""
+        self._note("ring: motion on")
         self.set_motion_detected(True)
         try:
             end = asyncio.get_running_loop().time() + LONGEST
@@ -170,6 +175,7 @@ class Doorbell(Camera):  # type: ignore[misc]
                 await asyncio.sleep(0.5)
         finally:
             self.set_motion_detected(False)
+            self._note("call over: motion off")
 
     async def handle_recording_stream(
         self, stream_id: int
@@ -178,6 +184,9 @@ class Doorbell(Camera):  # type: ignore[misc]
         selected = self.selected_recording_configuration
         if selected is None:
             return
+        self._note(f"hub asks for recording {stream_id}, call: {self._station.call}")
+        sent = size = 0
+        end = "stopped by the hub"
         packets = record(
             self._station,
             self._tap,
@@ -188,9 +197,47 @@ class Doorbell(Camera):  # type: ignore[misc]
         )
         try:
             async for packet in packets:
+                sent += 1
+                size += len(packet.data)
+                if packet.is_last:  # the library does not ask for more
+                    end = "complete"
                 yield packet
         finally:
+            self._note(f"recording {stream_id} {end}: {sent} parts, {size} bytes")
             await packets.aclose()
+
+    def _recording_open_gate(self, manager: Any) -> Any:
+        """Note why a recording is refused."""
+        reason = super()._recording_open_gate(manager)
+        if reason is not None:
+            self._note(f"recording refused: {reason!r}")
+        return reason
+
+    def recording_configuration_selected(self, configuration: Any) -> None:
+        """Note that the hub chose a format."""
+        self._note("hub chose a format")
+
+    def recording_state_changed(self) -> None:
+        """Note that the Home app changed a setting."""
+        self._note(f"settings changed, recording: {self.recording_active}")
+
+    def _note(self, text: str) -> None:
+        self._events.append(f"{datetime.now(UTC):%Y-%m-%d %H:%M:%S} {text}")
+        _LOGGER.debug("Recording: %s", text)
+
+    def recording_report(self) -> dict[str, Any]:
+        """Return what happened with recordings; holds no keys."""
+        selected = self.selected_recording_configuration
+        return {
+            "mode": self._record_mode,
+            "active": self.recording_active,
+            "sound": self.recording_audio_active,
+            "camera_on": self.homekit_camera_active,
+            "format": asdict(selected) if selected else None,
+            "listening": self.recording_transport_port is not None,
+            "connections": self.recording_connection_count,
+            "events": list(self._events),
+        }
 
     def homekit_camera_active_changed(self, active: bool) -> None:
         """Close the live views when the camera is turned off in the Home app."""

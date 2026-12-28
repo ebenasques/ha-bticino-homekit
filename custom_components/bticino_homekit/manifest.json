@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/ebenasques/ha-bticino-homekit/issues",
   "loggers": ["pyhap"],
   "requirements": ["HAP-python>=5.2.0", "av>=19.0.2", "pylibsrtp==1.2.0"],
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

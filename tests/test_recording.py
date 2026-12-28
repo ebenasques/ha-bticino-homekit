@@ -191,6 +191,10 @@ class Record(unittest.IsolatedAsyncioTestCase):
         self.hang_up()
         await until(lambda: self.hub.ended, 6)
         await until(lambda: motion.value is False)
+        report = json.loads(json.dumps(self.acc.recording_report()))
+        self.assertTrue(report["active"] and report["listening"] and report["format"])
+        self.assertTrue(any("hub asks for recording 1" in e for e in report["events"]), report)
+        await until(lambda: any("recording 1 complete" in e for e in self.acc.recording_report()["events"]))
         self.assertIsNone(self.hub.closed)
         self.assertIn(b"moov", self.hub.fragments[0])
         self.assertTrue(all(f[4:8] == b"moof" for f in self.hub.fragments[1:-1]))
@@ -252,6 +256,7 @@ class Record(unittest.IsolatedAsyncioTestCase):
     async def test_off_until_the_hub_enables_it(self):
         self.ring()
         self.assertEqual((await self.hub.open()).message["status"], 1)
+        self.assertIn("refused", self.acc.recording_report()["events"][-1])
         self.assertEqual(self.agent.connections, 0)
 
     async def test_station_not_ready_at_once(self):
